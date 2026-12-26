@@ -8,17 +8,21 @@ import permService from '../service/perm-service';
 import { t } from '../i18n/i18n'
 import app from '../hono/hono';
 
+// 本地硬化：免登录白名单只留收信部署真正需要匿名的入口。
+// 删除的条目与原因：
+// - '/init'：/init/:secret 已不注册（见 hono/webs.js），且它靠 jwt_secret 当唯一口令。
+// - '/public/genToken'：/public/* 已不注册；留着会在将来重新注册时连 PUBLIC_KEY
+//   校验一起跳过（exclude 的判定在 /public 分支之前）。
+// - '/webhooks'：Resend 回调路由已不注册（本部署不启用发信），且该入口不校验签名。
+// - '/test'：test-api.js 里没有路由。
+// - '/oauth'：oauth 路由已不注册；上游把整段 /oauth 前缀免登录，其中 bindUser
+//   只采信请求体里的 oauthUserId，属于可被抢绑的入口。
 const exclude = [
 	'/login',
 	'/register',
 	'/oss',
 	'/setting/websiteConfig',
-	'/webhooks',
-	'/init',
-	'/public/genToken',
-	'/telegram',
-	'/test',
-	'/oauth'
+	'/telegram'
 ];
 
 const requirePerms = [
@@ -94,7 +98,7 @@ app.use('*', async (c, next) => {
 	const path = c.req.path;
 
 	const index = exclude.findIndex(item => {
-		return path.startsWith(item);
+		return path === item || path.startsWith(item + '/');
 	});
 
 	if (index > -1) {
